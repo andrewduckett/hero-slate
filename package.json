@@ -17,18 +17,18 @@
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.5.0",
+    "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@testing-library/svelte": "^5.4.2",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "sharp": "^0.35.6",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
+    "svelte": "^5.61.0",
+    "svelte-check": "^4.8.0",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.3",
     "vite-node": "6.0.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "yaml": "^2.9.1"
