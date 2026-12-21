@@ -2,7 +2,7 @@
 # in your shell, `cd` into the repo puts them on PATH and runs `lets sync`.
 [tools]
 node = "26"
-gh = "2.107.0"
+gh = "2.108.0"
 # The OpenSpec CLI is an ordinary pin. Renovate moves it with the other tools,
 # not in step with Let's Spec.
 "npm:@fission-ai/openspec" = "2.4.1"
