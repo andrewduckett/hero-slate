@@ -9,7 +9,7 @@ names `specs/character-editing/spec.md`.
 
 ## 1. Shared label rules
 
-- [ ] 1.1 [medium] Move the label rules out of `crosscheck.ts` into a new `src/lib/ingest/ddb/labels.ts`, as design.md D-2 says: `abilityFact(label)` returns `ability:<key>` for a name or abbreviation such as `Wis`; `combatFact(label)` returns `armorClass`, `speed` or `initiative`; `poolFact(label, digest)` returns `limitedUse:<digest name>`, `slots:<N>` or `pactMagic`, in the cross-check's order, or `undefined`; `toNumber` reads `"+2"` as 2. `crosscheckDraft` uses them and its output does not change: `crosscheck.test.ts` passes without edits, and a new `labels.test.ts` shows `poolFact('wild shape', digest)` gives `limitedUse:Wild Shape` and `poolFact('1st Level', digest)` gives `undefined` (spec: "Refresh report matching") (verify: `npx vitest run src/lib/ingest/ddb/labels.test.ts src/lib/ingest/ddb/crosscheck.test.ts`)
+- [x] 1.1 [medium] Move the label rules out of `crosscheck.ts` into a new `src/lib/ingest/ddb/labels.ts`, as design.md D-2 says: `abilityFact(label)` returns `ability:<key>` for a name or abbreviation such as `Wis`; `combatFact(label)` returns `armorClass`, `speed` or `initiative`; `poolFact(label, digest)` returns `limitedUse:<digest name>`, `slots:<N>` or `pactMagic`, in the cross-check's order, or `undefined`; `toNumber` reads `"+2"` as 2. `crosscheckDraft` uses them and its output does not change: `crosscheck.test.ts` passes without edits, and a new `labels.test.ts` shows `poolFact('wild shape', digest)` gives `limitedUse:Wild Shape` and `poolFact('1st Level', digest)` gives `undefined` (spec: "Refresh report matching") (verify: `npx vitest run src/lib/ingest/ddb/labels.test.ts src/lib/ingest/ddb/crosscheck.test.ts`) (✓ `npx vitest run src/lib/ingest/ddb/labels.test.ts src/lib/ingest/ddb/crosscheck.test.ts` passed, 35 tests)
 
 ## 2. The refresh report [depends-on: 1]
 
@@ -38,3 +38,6 @@ All tasks add to `src/lib/ingest/ddb/refresh.ts`, whose `buildRefreshReport(save
 ## Deviations Ledger
 
 <!-- Dated notes on small departures from the plan, written during apply. Stop and ask the user about a large one. -->
+
+- 2026-12-24: buildRefreshReport takes a third argument, id, because design.md D-3's report holds an id that its (saved, digest) signature cannot supply.
+- 2026-12-24: The exitCodes.ts table comment for code 7 also names the manifest id and an id outside the grammar, as "Refresh exit codes" step 2 says.
