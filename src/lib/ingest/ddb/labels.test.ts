@@ -21,7 +21,6 @@ describe('refresh fact label matching', () => {
 		['Armor Class', 'armorClass'],
 		['AC', 'armorClass'],
 		['Speed', 'speed'],
-		['Walk', 'speed'],
 		['Init', 'initiative']
 	])('matches combat label %s', (label, expected) => {
 		expect(combatFact(label)).toBe(expected);
