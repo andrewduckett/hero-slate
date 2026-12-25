@@ -233,6 +233,16 @@ function buildFacts(digest: Digest): RefreshFact[] {
 	return facts;
 }
 
+function isPoolFact(fact: FactKey): fact is PoolFactKey {
+	return fact.startsWith('limitedUse:') || fact.startsWith('slots:') || fact === 'pactMagic';
+}
+
+/** A renamed pool that no rule matches, such as `1st Level`, leaves its fact listed; the skill drops it once the Author confirms the match. */
+function buildNewPools(saved: Record<string, unknown>, digest: Digest, facts: RefreshFact[]): FactKey[] {
+	const matched = new Set(resolvePools(saved.pools, null).map((pool) => poolFact(pool.label, digest)));
+	return facts.filter((item) => isPoolFact(item.fact) && item.value !== null && !matched.has(item.fact)).map((item) => item.fact);
+}
+
 /**
  * Pair the saved sheet's refreshable entries with the digest's facts.
  *
@@ -241,5 +251,6 @@ function buildFacts(digest: Digest): RefreshFact[] {
  * `spellSlots` or `pactMagic` field does not make it throw.
  */
 export function buildRefreshReport(saved: Record<string, unknown>, digest: Digest, id: string): RefreshReport {
-	return { id, entries: buildEntries(saved, digest), facts: buildFacts(digest), newPools: [] };
+	const facts = buildFacts(digest);
+	return { id, entries: buildEntries(saved, digest), facts, newPools: buildNewPools(saved, digest, facts) };
 }
