@@ -1,5 +1,5 @@
 /**
- * The ingest command-line entry: `digest`, `preview`, and `write`.
+ * The ingest command-line entry: `digest`, `preview`, `write`, and `refresh`.
  *
  * `run` is the pure part: it takes argv and an injected `CliDeps`, and
  * returns an outcome instead of touching the real file system, network, or
@@ -15,6 +15,8 @@ import { validateDraft } from './validate';
 import { crosscheckDraft } from './crosscheck';
 import { renderPreview } from './preview';
 import { listChanges, lostCommentWarnings, poolResetWarnings } from './changes';
+import { buildRefreshReport } from './refresh';
+import { ID_GRAMMAR, MANIFEST_ID } from '#lib/data/yaml';
 import { parse as parseYaml } from 'yaml';
 
 export interface CliDeps {
@@ -179,6 +181,73 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
 	return ok(targetPath(id));
 }
 
+/**
+ * `refresh <id> --digest <file>`: print the refresh report of
+ * `static/characters/<id>.yaml` against the digest file, as JSON.
+ *
+ * Read-only: it never calls `writeFile` or `replaceFile`. It checks in this
+ * order and stops at the first failure, with nothing on standard output
+ * (design.md D-4):
+ * 1. no `--digest`, or `--digest` with no value: exit 4, with a usage message;
+ * 2. the id is `manifest` or outside the id grammar: exit 7, before any
+ *    `exists` or `readFile` call;
+ * 3. the saved file is missing: exit 6, naming it;
+ * 4. the saved file is not a mapping or fails draft validation: exit 7, with
+ *    `static/characters/<id>.yaml is not a readable character file`, then
+ *    each error;
+ * 5. the digest file is missing, not JSON, or not a digest: exit 4, naming it.
+ */
+function isMapping(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isListOrAbsent(value: unknown): boolean {
+	return value === undefined || value === null || Array.isArray(value);
+}
+
+/** The shape `buildRefreshReport` reads without throwing, so another JSON file, such as a raw D&D Beyond response, fails with exit 4. */
+function isDigestShape(value: unknown): value is Digest {
+	return isMapping(value) && isMapping(value.abilities) && isListOrAbsent(value.limitedUses) && isListOrAbsent(value.spellSlots);
+}
+
+function runRefresh(args: string[], deps: CliDeps): CliOutcome {
+	const [id = '', ...rest] = args;
+	const digestFlagIndex = rest.indexOf('--digest');
+	const digestPath = digestFlagIndex >= 0 ? rest[digestFlagIndex + 1] : undefined;
+	if (digestPath === undefined || digestPath.length === 0) {
+		return fail(EXIT_CODES.referenceUnreadable, 'usage: refresh <id> --digest <file>; no --digest file was given');
+	}
+
+	if (id === MANIFEST_ID) {
+		return fail(EXIT_CODES.savedUnreadable, `"${MANIFEST_ID}" is not a character id; it is reserved for the character manifest`);
+	}
+	if (!ID_GRAMMAR.test(id)) {
+		return fail(EXIT_CODES.savedUnreadable, `the id "${id}" does not match the id grammar`);
+	}
+
+	const savedPath = targetPath(id);
+	if (!deps.exists(savedPath)) {
+		return fail(EXIT_CODES.characterMissing, `${savedPath} does not exist; refresh changes an existing sheet`);
+	}
+
+	const savedText = deps.readFile(savedPath);
+	const saved = readSavedSheet(savedText);
+	const { errors } = validateDraft(savedText, id);
+	if (saved === undefined || errors.length > 0) {
+		return fail(EXIT_CODES.savedUnreadable, [`${savedPath} is not a readable character file`, ...errors].join('\n'));
+	}
+
+	let digest: Digest;
+	try {
+		digest = readDigestFile(digestPath, deps);
+		if (!isDigestShape(digest)) throw new Error('not a digest');
+	} catch {
+		return fail(EXIT_CODES.referenceUnreadable, `${digestPath} does not exist or is not a JSON digest file`);
+	}
+
+	return ok(JSON.stringify(buildRefreshReport(saved, digest, id), null, 2));
+}
+
 export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
 	const [command, ...args] = argv;
 
@@ -189,6 +258,8 @@ export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
 			return runPreview(args, deps);
 		case 'write':
 			return runWrite(args, deps);
+		case 'refresh':
+			return runRefresh(args, deps);
 		default:
 			return fail(EXIT_CODES.referenceUnreadable, `unknown command "${String(command)}"`);
 	}
