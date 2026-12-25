@@ -124,7 +124,12 @@ they must still pass.
 
 `poolFact` matches a limited use by the digest's own name, so the key
 holds the digest's spelling, such as `limitedUse:Wild Shape`, whatever case
-the saved label uses.
+the saved label uses. When two limited uses have the same name, it matches
+the first, as the cross-check does today. A slot label gives `slots:<N>`
+and a pact label gives `pactMagic` whatever the digest holds; the report
+sets the status. The matchers keep the cross-check's guards for a digest
+with no `limitedUses`, `spellSlots` or `pactMagic` field (`?? []`,
+`?? null`).
 
 ### D-3. The report shape
 
@@ -149,13 +154,23 @@ returns a JSON-clean object:
 }
 ```
 
-- Entries come from `validEntries` and `resolvePools(pools, null)`, as in
-  the cross-check, so an entry the app would not render gives no item.
-  `saved` is the raw value from the file, before `toNumber`.
-- A saved value that `toNumber` cannot read, such as a speed of `"30 ft."`,
+- Ability, combat and pool entries come from `validEntries` and
+  `resolvePools(pools, null)`, as in the cross-check, so an entry the app
+  would not render gives no item. `saved` is the raw value from the file,
+  before `toNumber`, and `null` when the entry has no `value`, so the JSON
+  never drops the field.
+- `toNumber` reads every block's saved value, as in the cross-check. A
+  saved value that `toNumber` cannot read, such as a speed of `"30 ft."`,
   is `differs`: the Author sees the suggestion and can keep the text.
-- The `level` item and the `hitPoints.max` item appear only when the saved
-  file has that field.
+- The `level` item and the `hitPoints.max` item appear when the saved file
+  has that field, whatever its value: the field's presence decides, not
+  `resolveHitPoints`. A `hitPoints.max` of `0` is `differs`, so the refresh
+  can repair it.
+- A slot-label pool against a `null` `spellSlots` is `unknown`, with
+  `fact` `slots:<N>` and the digest's reason. A pact-label pool against no
+  Pact Magic and no reason is `not-shown`, with `fact` `pactMagic`.
+- `facts` holds one item for each key. Two limited uses with one name give
+  one item, for the first.
 - `facts` lists, in order: `level`, `hitPointsMax`, the six abilities in
   `ABILITY_ORDER`, `armorClass`, `speed`, `initiative`, each limited use in
   digest order, each slot level, then `pactMagic`. The `reset` field copies
@@ -173,19 +188,27 @@ list.
 `runRefresh` checks in this order, so a failure never prints a partial
 report:
 
-1. No `--digest <file>`: exit 4 with a usage message, as an unknown
-   command does today.
-2. `static/characters/<id>.yaml` is missing: exit 6, the edit-mode code.
-3. `validateDraft(savedText, id)` reports an error, or the YAML does not
+1. No `--digest <file>`, or `--digest` with no value after it: exit 4 with
+   a usage message, as an unknown command does today.
+2. The id is `manifest` or outside the character id grammar: exit 7,
+   before any `exists` or `readFile` call. `refresh` takes a raw id, not a
+   draft path, so it must not probe a path such as
+   `static/characters/../x.yaml`.
+3. `static/characters/<id>.yaml` is missing: exit 6, the edit-mode code.
+4. `validateDraft(savedText, id)` reports an error, or the YAML does not
    parse to a mapping: exit 7, with
    `static/characters/<id>.yaml is not a readable character file`, then
-   each error. `validateDraft` already refuses the id `manifest` and an id
-   outside the grammar.
-4. Read the digest file, build the report and print it with exit 0.
+   each error.
+5. The digest file is missing or is not JSON: exit 4, with a message that
+   names the file. `refresh` catches the error that `readDigestFile`
+   throws; `preview` keeps its behavior.
+6. Build the report and print it with exit 0.
 
 A new code, 7, keeps the codes distinct: code 1 means "the draft has
 errors", and a refresh has no draft yet. Add `savedUnreadable: 7` to
-`EXIT_CODES` and a row to its table comment.
+`EXIT_CODES` and a row to its table comment, and add `refresh` to the
+rows for codes 4 and 6. The spec delta modifies "Failures are distinct and
+actionable" to match.
 
 ### D-5. The skill's refresh path
 
@@ -199,7 +222,13 @@ section walk.
 - **Entry points.** Step 5 of new mode checks whether
   `static/characters/<id>.yaml` exists once the Author confirms the id, and
   offers a refresh or a different id. Step 13's exit-code-3 paragraph makes
-  the same offer. The skill's description line and its opening paragraph
+  the same offer. A refresh chosen at either point reuses the digest file
+  new mode already wrote, starts at the refresh command, and drafts from the
+  saved file; it leaves the new-character draft alone.
+- **Order.** The refresh command runs before the copy to
+  `.workspace/edit/<id>.yaml`. On exit 6 or 7 the skill relays the message,
+  creates no draft and stops; for 7 it points the Author to
+  `character-edit`, whose preview can repair a broken saved file. The skill's description line and its opening paragraph
   name the refresh, so a request such as "update Sunny from D&D Beyond"
   selects this skill.
 - **The reference.** When the Author starts from an id, the skill reads the
@@ -225,8 +254,6 @@ section walk.
   as new mode would. This reads D13's "in the same way the skill does
   today" as new mode's section steps, because the refresh lives in
   `dndbeyond-to-slate`.
-- **After the save.** Run the characters smoke test and report it, as
-  `character-edit` step 7 does.
 
 ### D-6. Routing
 

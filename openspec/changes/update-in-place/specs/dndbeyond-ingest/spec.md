@@ -12,7 +12,14 @@ The ingest tool SHALL have a `refresh` command: `refresh <id> --digest <file>`. 
 
 ### Requirement: Refresh exit codes
 
-The refresh command SHALL exit with code 6 when the saved file does not exist. It SHALL exit with code 7 when the saved file is not a readable character file: the draft validation reports an error for it, or the id is `manifest`. On either failure, its message SHALL name the saved file, and it SHALL print nothing to standard output. Code 7 adds to the table in "Failures are distinct and actionable", and no other tool SHALL use it.
+The refresh command SHALL check its input in this order, and stop at the first failure:
+1. It SHALL exit with code 4 when no `--digest <file>` is given.
+2. It SHALL exit with code 7 when the id is `manifest` or is outside the character id grammar. It SHALL do this before it reads or checks any file.
+3. It SHALL exit with code 6 when the saved file does not exist.
+4. It SHALL exit with code 7 when the saved file is not a readable character file: the draft validation reports an error for it.
+5. It SHALL exit with code 4 when the digest file does not exist or cannot be read as JSON.
+
+On every failure, its message SHALL name the file or the argument at fault, and it SHALL print nothing to standard output. "Failures are distinct and actionable" lists codes 4, 6 and 7 for refresh, and no other tool SHALL use code 7.
 
 #### Scenario: A report for a missing character
 
@@ -30,10 +37,29 @@ The refresh command SHALL exit with code 6 when the saved file does not exist. I
 
 - **WHEN** the Author runs `refresh manifest --digest <file>`
 - **THEN** the command exits with code 7
+- **AND** it reads no file
+
+#### Scenario: An id outside the grammar reads no file
+
+- **WHEN** the Author runs `refresh ../secrets --digest <file>`
+- **THEN** the command exits with code 7
+- **AND** it reads and checks no file
+
+#### Scenario: No digest file is given
+
+- **WHEN** the Author runs `refresh sunny` with no `--digest`
+- **THEN** the command exits with code 4
+- **AND** it prints nothing to standard output
+
+#### Scenario: The digest file cannot be read
+
+- **WHEN** `static/characters/sunny.yaml` is readable and the file given to `--digest` does not exist or is not JSON
+- **THEN** `refresh sunny --digest <file>` exits with code 4
+- **AND** its message names the digest file
 
 ### Requirement: Refreshable entries
 
-The *refreshable entries* of a character file are `level`, `hitPoints.max`, each ability, each `combat` entry and each pool's `max`. A refresh SHALL change no other part of a character file. The refresh report SHALL have an `entries` list with one item for each refreshable entry that the app would render, in this order: `level`, `hitPoints.max`, then the abilities, the combat entries and the pools, each in the saved file's order.
+The *refreshable entries* of a character file are `level`, `hitPoints.max`, each ability, each `combat` entry and each pool's `max`. The value refresh SHALL change no other value in a character file. It MAY add the new pools the Author keeps ("A refresh offers new pools and removes none"). Only "A refresh offers other section changes" MAY change a section, and only a section the Author names. The refresh report SHALL have an `entries` list in this order: `level` and `hitPoints.max` when the saved file has that field, then one item for each ability, combat entry and pool that the app would render, each in the saved file's order.
 
 #### Scenario: Entries follow the saved order
 
@@ -51,7 +77,7 @@ Each item in `entries` SHALL have these fields:
 - `block`: `level`, `hitPoints`, `abilities`, `combat` or `pools`
 - `label`: the saved label, for an ability, a combat entry or a pool
 - `id`: the saved pool id, for a pool
-- `saved`: the saved value, as the file holds it
+- `saved`: the saved value, as the file holds it, or `null` when the entry has no value
 - `fact`: the key of the matched digest fact, or `null`
 - `dndBeyond`: the digest value of that fact, or `null`
 - `status`: as "Refresh report status" says
@@ -88,7 +114,7 @@ Each item's `status` SHALL be one of these:
 - `differs`: the saved value and the digest value are not equal
 - `no-match`: no label rule matches; `fact` and `dndBeyond` are `null`
 - `unknown`: the matched fact is `null` in the digest, such as an unreadable Armor Class; `dndBeyond` is `null`
-- `not-shown`: a slot label matches a spell level at which a known `spellSlots` list has no slots
+- `not-shown`: a slot label matches a spell level at which a known `spellSlots` list has no slots, or a pact label matches when the digest has no Pact Magic and no reason for it
 
 #### Scenario: A renamed slot pool matches no rule
 
@@ -104,6 +130,16 @@ Each item's `status` SHALL be one of these:
 
 - **WHEN** the saved pool labelled `L3 Slots` has `max: 2` and the digest's `spellSlots` has entries only at levels 1 and 2
 - **THEN** its item has `fact` `slots:3` and `status` `not-shown`
+
+#### Scenario: A pact pool that D&D Beyond no longer shows
+
+- **WHEN** the saved pool labelled `Pact Slots` has `max: 2`, and the digest has no Pact Magic and no reason for it
+- **THEN** its item has `fact` `pactMagic` and `status` `not-shown`
+
+#### Scenario: A slot pool when the digest cannot read the slots
+
+- **WHEN** the saved pool labelled `L1 Slots` has `max: 4`, and the digest's `spellSlots` is `null` with a reason
+- **THEN** its item has `fact` `slots:1`, `status` `unknown` and that reason
 
 ### Requirement: Refresh report facts
 
@@ -128,6 +164,8 @@ The fact keys SHALL be:
 - `limitedUse:<name>` for each limited use, with the digest's name
 - `slots:<N>` for each spell level in a known `spellSlots` list, or one `slots` key when `spellSlots` is `null`
 - `pactMagic`, when the digest has Pact Magic or a reason it cannot read it
+
+`facts` holds one item for each key. When two limited uses have the same name, the key and its item name the first of them, as the cross-check matches the first. An entry's `fact` names the key its label matches, such as `slots:1` or `pactMagic`, even when `facts` has no item with that key: the entry's `status` is then `not-shown`, or `unknown` when the digest gives a reason.
 
 #### Scenario: Keys for a spellcaster
 
@@ -176,8 +214,8 @@ A scripted manual walkthrough of the skill validates these scenarios.
 The skill SHALL refresh in this order:
 1. Get the D&D Beyond reference.
 2. Run the digest tool.
-3. Copy the saved file to `.workspace/edit/<id>.yaml`.
-4. Run the refresh command.
+3. Run the refresh command.
+4. Copy the saved file to `.workspace/edit/<id>.yaml`.
 5. Confirm the matches.
 6. Suggest the differences.
 7. Offer new pools.
@@ -187,7 +225,21 @@ The skill SHALL refresh in this order:
 11. Preview in edit mode.
 12. Write after approval.
 
+When the Author chooses a refresh at step 5 of the guided skill flow, or after the preview tool exits with code 3, the skill SHALL use the digest file it already has, start the refresh flow at step 3, and start the draft from the saved file, not from the new-character draft. When the refresh command exits with code 6 or 7, the skill SHALL relay the message, create no draft, and stop. For code 7, it SHALL point the Author to the `character-edit` skill to repair the saved file.
+
 A scripted manual walkthrough of the skill validates these scenarios.
+
+#### Scenario: A broken saved file stops the refresh
+
+- **WHEN** the refresh command exits with code 7 during a refresh
+- **THEN** the skill relays the message and points the Author to the `character-edit` skill
+- **AND** it creates no draft
+
+#### Scenario: A refresh chosen at the id step reuses the digest
+
+- **WHEN** the Author confirms the id `urven` at step 5, `static/characters/urven.yaml` exists, and the Author chooses a refresh
+- **THEN** the skill runs the refresh command with the digest file it already has
+- **AND** it does not run the digest tool again
 
 #### Scenario: A private character stops the refresh
 
@@ -280,7 +332,7 @@ A scripted manual walkthrough of the skill validates these scenarios.
 
 ### Requirement: A refresh changes only the accepted values
 
-The skill SHALL change the draft with exact text edits, on the lines of the accepted values and the added pools only. It SHALL keep every comment, section, link and identity field other than `level`, and the layout of every entry it does not change.
+In the value refresh, the skill SHALL change the draft with exact text edits, on the lines of the accepted values and the added pools only. It SHALL keep every comment, section, link and identity field other than `level`, and the layout of every entry it does not change. Only "A refresh offers other section changes" MAY then change a section the Author names.
 
 A scripted manual walkthrough of the skill validates these scenarios.
 
@@ -337,6 +389,59 @@ A scripted manual walkthrough of the skill validates these scenarios.
 
 - **WHEN** the Author changes only Sunny's Magic section
 - **THEN** the edit preview's change list names no other section
+
+## MODIFIED Requirements
+
+### Requirement: Failures are distinct and actionable
+
+The digest, preview, write, and refresh tools SHALL end every failed run with a distinct non-zero exit code and at least one line of explanation on standard error. The digest and refresh tools SHALL write nothing to standard output on failure. The exit codes SHALL be:
+
+| Code | Meaning | Tools |
+|------|---------|-------|
+| 0 | Success | all |
+| 1 | The draft has at least one error | preview, write |
+| 2 | The character is private, or the service refused access | digest |
+| 3 | The target character file already exists (new-character mode) | preview, write |
+| 4 | The character reference is unreadable, or the character does not exist; for refresh, no `--digest` file is given, or the digest file cannot be read as JSON | digest, refresh |
+| 5 | A network failure, or a response the digest tool cannot read | digest |
+| 6 | The target character file does not exist (edit mode), or the saved file does not exist (refresh) | preview, write, refresh |
+| 7 | The saved character file is not a readable character file | refresh |
+
+The digest tool SHALL fetch the character from the D&D Beyond character service. A private character's message SHALL tell the Author to set the character to Public on D&D Beyond and retry. "Required digest fields" and "Optional digest fields" say which responses are unreadable.
+
+#### Scenario: A private character
+
+- **WHEN** the service answers with HTTP 403
+- **THEN** the tool exits with code 2
+- **AND** its message tells the Author to set the character to Public and retry
+
+#### Scenario: A missing character
+
+- **WHEN** the service answers with HTTP 404
+- **THEN** the tool exits with code 4
+
+#### Scenario: A network failure
+
+- **WHEN** the request fails before any response arrives
+- **THEN** the tool exits with code 5
+
+#### Scenario: An unexpected response shape
+
+- **WHEN** the service answers with HTTP 200 but the body lacks the character data the digest needs
+- **THEN** the tool exits with code 5
+- **AND** its message names the missing part
+
+#### Scenario: A field with the wrong type
+
+- **WHEN** the service answers with HTTP 200 and `inventory` is an object instead of a list
+- **THEN** the tool exits with code 5
+- **AND** its message names `inventory`
+
+#### Scenario: A null optional field means none
+
+- **WHEN** the service answers with HTTP 200 and `bonusHitPoints` is `null`
+- **THEN** the digest adds no bonus hit points
+- **AND** the tool exits with code 0
 
 ## REMOVED Requirements
 
