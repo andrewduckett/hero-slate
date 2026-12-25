@@ -304,6 +304,92 @@ describe('cli run — write', () => {
 	});
 });
 
+describe('cli run — refresh', () => {
+	const saved = ['name: Sunny', 'level: 7', 'hitPoints:', '  max: 52', 'abilities:', '  - label: Wisdom', '    value: 20'].join('\n');
+	const digestJson = JSON.stringify({
+		name: 'Sunny', classes: [], level: 8,
+		abilities: { strength: 10, dexterity: 12, constitution: 14, intelligence: 8, wisdom: 20, charisma: 11 },
+		armorClass: 15, armorClassReason: null, speed: 30, initiative: 2, hitPointsMax: 60,
+		limitedUses: [], spellSlots: [], spellSlotsReason: null, pactMagic: null, pactMagicReason: null,
+		skills: [], actions: [], spells: [], spellcasting: []
+	});
+
+	it('prints a JSON report with exit 0 and does not change character files', async () => {
+		const characterFiles = { 'static/characters/sunny.yaml': saved };
+		const deps = filesDeps({ ...characterFiles, '.workspace/sunny.digest.json': digestJson });
+		const before = { ...characterFiles };
+		const result = await run(['refresh', 'sunny', '--digest', '.workspace/sunny.digest.json'], deps);
+		expect(result.exitCode).toBe(0);
+		expect(() => JSON.parse(result.stdout)).not.toThrow();
+		expect(JSON.parse(result.stdout).id).toBe('sunny');
+		expect(deps.writes).toEqual({});
+		expect(deps.replaced).toEqual({});
+		expect(characterFiles).toEqual(before);
+	});
+
+	it('checks for a digest argument first and prints no stdout on failure', async () => {
+		const deps = filesDeps({ 'static/characters/sunny.yaml': saved });
+		const result = await run(['refresh', 'sunny'], deps);
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('--digest');
+	});
+
+	it.each(['manifest', '../secrets'])('rejects id %s before checking or reading files', async (id) => {
+		let reads = 0;
+		let checks = 0;
+		const deps = fakeDeps({
+			readFile: () => { reads += 1; return saved; },
+			exists: () => { checks += 1; return false; }
+		});
+		const result = await run(['refresh', id, '--digest', '.workspace/x.digest.json'], deps);
+		expect(result.exitCode).toBe(7);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toMatch(/manifest|grammar/i);
+		expect(reads).toBe(0);
+		expect(checks).toBe(0);
+	});
+
+	it('names a missing saved character and exits 6', async () => {
+		const result = await run(['refresh', 'nobody', '--digest', '.workspace/x.digest.json'], filesDeps({}));
+		expect(result.exitCode).toBe(6);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('static/characters/nobody.yaml');
+	});
+
+	it('rejects an unreadable saved file with code 7 before reading the digest', async () => {
+		let digestRead = false;
+		const deps = filesDeps({
+			'static/characters/sunny.yaml': 'level: 6',
+			'.workspace/x.digest.json': digestJson
+		}, { readFile: (path) => {
+				if (path.endsWith('.digest.json')) digestRead = true;
+				return path === 'static/characters/sunny.yaml' ? 'level: 6' : digestJson;
+			} });
+		const result = await run(['refresh', 'sunny', '--digest', '.workspace/x.digest.json'], deps);
+		expect(result.exitCode).toBe(7);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('static/characters/sunny.yaml');
+		expect(digestRead).toBe(false);
+	});
+
+	it.each(['missing', 'not-json'])('names a digest file that is %s and exits 4', async (kind) => {
+		const files = { 'static/characters/sunny.yaml': saved };
+		if (kind === 'not-json') Object.assign(files, { '.workspace/x.digest.json': 'not JSON' });
+		const result = await run(['refresh', 'sunny', '--digest', '.workspace/x.digest.json'], filesDeps(files));
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('.workspace/x.digest.json');
+	});
+
+	it('keeps code 7 exclusive to refresh', async () => {
+		const digest = await run(['digest', 'not-a-reference!'], fakeDeps());
+		const preview = await run(['preview', '.workspace/test-hero.yaml'], fakeDeps());
+		const write = await run(['write', '.workspace/test-hero.yaml'], fakeDeps());
+		expect([digest.exitCode, preview.exitCode, write.exitCode]).not.toContain(7);
+	});
+});
+
 describe('cli run — write --edit', () => {
 	it('exits 6 and writes nothing when the saved file does not exist', async () => {
 		const deps = filesDeps({ '.workspace/edit/nobody.yaml': VALID_DRAFT });
