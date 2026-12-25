@@ -48,8 +48,9 @@ change. [Character work](.agents/skills/character-work.md) gives the gap steps
 and the commit rule.
 
 To start: a new sheet from D&D Beyond uses the `dndbeyond-to-slate` skill, a
-change to an existing sheet uses `character-edit`, an avatar uses
-`character-avatar`, a hand edit follows
+refresh of an existing sheet from D&D Beyond uses the refresh path of
+`dndbeyond-to-slate`, any other change to an existing sheet uses
+`character-edit`, an avatar uses `character-avatar`, a hand edit follows
 [Character work](.agents/skills/character-work.md) directly, and a missing
 capability starts with `lets-shape`.
 

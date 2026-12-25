@@ -69,7 +69,7 @@ on with the rest:
 | The Author asks for | What you say |
 |---|---|
 | A new avatar or portrait | The `character-avatar` skill makes avatars. |
-| A refresh from D&D Beyond | That is issue #41, not built yet. Until then, the Author can tell you each change to make. |
+| A refresh from D&D Beyond | The refresh path of the `dndbeyond-to-slate` skill does that: it compares the sheet with D&D Beyond, and the Author confirms each change. |
 | A new id, such as `sunny` to `sunny-thornwood` | This skill does not rename an id. The app keeps each device's tracked state, such as hit points and pool uses, under the id, so a new id resets that state on every device. |
 | Deleting a character | This skill does not delete a character: it only changes a sheet that stays. To remove one, the Author deletes its character file, its avatar and its character manifest line by hand. |
 
