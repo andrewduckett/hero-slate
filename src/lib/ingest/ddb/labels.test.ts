@@ -4,7 +4,7 @@ import type { Digest } from './digest';
 
 const digest = {
 	limitedUses: [{ name: 'Wild Shape', max: 2, reset: 'short rest' }],
-	spellSlots: [{ level: 1, count: 4 }],
+	spellSlots: [{ level: 1, slots: 4 }],
 	pactMagic: null
 } as unknown as Digest;
 

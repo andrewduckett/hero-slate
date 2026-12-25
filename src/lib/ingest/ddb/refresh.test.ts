@@ -54,7 +54,7 @@ describe('buildRefreshReport', () => {
 			pools: [{ id: 'spell-slots-1', label: '1st Level', max: 4 }]
 		}, makeDigest({
 			limitedUses: [{ name: 'Wild Shape', max: 2, reset: 'short rest' } as never],
-			spellSlots: [{ level: 1, count: 4 } as never]
+			spellSlots: [{ level: 1, slots: 4 }]
 		}), 'sunny');
 		expect(report.entries[0]).toMatchObject({ block: 'level', saved: 7, fact: 'level', dndBeyond: 8, status: 'differs' });
 		expect(report.entries[1]).toMatchObject({ block: 'abilities', label: 'Wisdom', fact: 'ability:wisdom', status: 'same' });
@@ -84,7 +84,7 @@ describe('buildRefreshReport', () => {
 		const report = buildRefreshReport({
 			name: 'Sunny',
 			pools: [{ id: 'slots-3', label: 'L3 Slots', max: 2 }, { id: 'pact', label: 'Pact Slots', max: 2 }]
-		}, makeDigest({ spellSlots: [{ level: 1, count: 4 } as never] }), 'sunny');
+		}, makeDigest({ spellSlots: [{ level: 1, slots: 4 }] }), 'sunny');
 		expect(report.entries).toEqual(expect.arrayContaining([
 			expect.objectContaining({ id: 'slots-3', fact: 'slots:3', status: 'not-shown' }),
 			expect.objectContaining({ id: 'pact', fact: 'pactMagic', status: 'not-shown' })
@@ -96,8 +96,18 @@ describe('buildRefreshReport', () => {
 	it('reports known unmatched pools in fact order and omits unknown slot pools', () => {
 		const report = buildRefreshReport({ name: 'Sunny', pools: [{ id: 'one', label: 'L1 Slots', max: 4 }] }, makeDigest({
 			limitedUses: [{ name: 'Wild Shape', max: 2, reset: null } as never],
-			spellSlots: [{ level: 1, count: 4 } as never, { level: 2, count: 2 } as never]
+			spellSlots: [{ level: 1, slots: 4 }, { level: 2, slots: 2 }]
 	}), 'sunny');
 		expect(report.newPools).toEqual(['limitedUse:Wild Shape', 'slots:2']);
+		expect(report.entries[0]).toMatchObject({ id: 'one', fact: 'slots:1', dndBeyond: 4, status: 'same' });
+		expect(report.facts.filter((fact) => fact.fact.startsWith('slots:'))).toMatchObject([{ fact: 'slots:1', value: 4 }, { fact: 'slots:2', value: 2 }]);
+	});
+
+	it('lists no slot pool as new when the digest cannot read spell slots', () => {
+		const report = buildRefreshReport({ name: 'Sunny' }, makeDigest({
+			spellSlots: null,
+			spellSlotsReason: 'Spell slots could not be read'
+		}), 'sunny');
+		expect(report.newPools.filter((fact) => fact === 'slots' || fact.startsWith('slots:'))).toEqual([]);
 	});
 });
