@@ -1,5 +1,5 @@
 /**
- * The ingest command-line entry: `digest`, `preview`, and `write`.
+ * The ingest command-line entry: `digest`, `preview`, `write`, and `refresh`.
  *
  * `run` is the pure part: it takes argv and an injected `CliDeps`, and
  * returns an outcome instead of touching the real file system, network, or
@@ -179,6 +179,28 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
 	return ok(targetPath(id));
 }
 
+/**
+ * `refresh <id> --digest <file>`: print the refresh report of
+ * `static/characters/<id>.yaml` against the digest file, as JSON.
+ *
+ * Read-only: it never calls `writeFile` or `replaceFile`. It checks in this
+ * order and stops at the first failure, with nothing on standard output
+ * (design.md D-4):
+ * 1. no `--digest`, or `--digest` with no value: exit 4, with a usage message;
+ * 2. the id is `manifest` or outside the id grammar: exit 7, before any
+ *    `exists` or `readFile` call;
+ * 3. the saved file is missing: exit 6, naming it;
+ * 4. the saved file is not a mapping or fails draft validation: exit 7, with
+ *    `static/characters/<id>.yaml is not a readable character file`, then
+ *    each error;
+ * 5. the digest file is missing or not JSON: exit 4, naming it.
+ */
+function runRefresh(args: string[], deps: CliDeps): CliOutcome {
+	void args;
+	void deps;
+	throw new Error('not implemented');
+}
+
 export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
 	const [command, ...args] = argv;
 
@@ -189,6 +211,8 @@ export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
 			return runPreview(args, deps);
 		case 'write':
 			return runWrite(args, deps);
+		case 'refresh':
+			return runRefresh(args, deps);
 		default:
 			return fail(EXIT_CODES.referenceUnreadable, `unknown command "${String(command)}"`);
 	}
