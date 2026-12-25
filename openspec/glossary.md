@@ -32,6 +32,13 @@ A pull request whose title starts with `char:`. It may change only files in
 only; its commits keep their Conventional Commits types. A pull request without
 the mark may change character files together with anything else.
 
+## Refresh
+
+Updating an existing character file's values from its D&D Beyond character,
+while keeping everything else the Author wrote: section structure, titles,
+colours, text and comments. The `dndbeyond-ingest` spec lists which values a
+refresh updates. A refresh is character work.
+
 ## Web app manifest
 
 The file that tells a device how to install Hero Slate on its home screen and
