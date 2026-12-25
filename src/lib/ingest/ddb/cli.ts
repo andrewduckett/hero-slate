@@ -15,6 +15,8 @@ import { validateDraft } from './validate';
 import { crosscheckDraft } from './crosscheck';
 import { renderPreview } from './preview';
 import { listChanges, lostCommentWarnings, poolResetWarnings } from './changes';
+import { buildRefreshReport } from './refresh';
+import { ID_GRAMMAR, MANIFEST_ID } from '#lib/data/yaml';
 import { parse as parseYaml } from 'yaml';
 
 export interface CliDeps {
@@ -196,9 +198,41 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
  * 5. the digest file is missing or not JSON: exit 4, naming it.
  */
 function runRefresh(args: string[], deps: CliDeps): CliOutcome {
-	void args;
-	void deps;
-	throw new Error('not implemented');
+	const [id = '', ...rest] = args;
+	const digestFlagIndex = rest.indexOf('--digest');
+	const digestPath = digestFlagIndex >= 0 ? rest[digestFlagIndex + 1] : undefined;
+	if (digestPath === undefined || digestPath.length === 0) {
+		return fail(EXIT_CODES.referenceUnreadable, 'usage: refresh <id> --digest <file>; no --digest file was given');
+	}
+
+	if (id === MANIFEST_ID) {
+		return fail(EXIT_CODES.savedUnreadable, `"${MANIFEST_ID}" is not a character id; it is reserved for the character manifest`);
+	}
+	if (!ID_GRAMMAR.test(id)) {
+		return fail(EXIT_CODES.savedUnreadable, `the id "${id}" does not match the id grammar`);
+	}
+
+	const savedPath = targetPath(id);
+	if (!deps.exists(savedPath)) {
+		return fail(EXIT_CODES.characterMissing, `${savedPath} does not exist; refresh changes an existing sheet`);
+	}
+
+	const savedText = deps.readFile(savedPath);
+	const saved = readSavedSheet(savedText);
+	const { errors } = validateDraft(savedText, id);
+	if (saved === undefined || errors.length > 0) {
+		return fail(EXIT_CODES.savedUnreadable, [`${savedPath} is not a readable character file`, ...errors].join('\n'));
+	}
+
+	let digest: Digest;
+	try {
+		digest = readDigestFile(digestPath, deps);
+		if (typeof digest !== 'object' || digest === null || Array.isArray(digest)) throw new Error('not a digest');
+	} catch {
+		return fail(EXIT_CODES.referenceUnreadable, `${digestPath} does not exist or is not a JSON digest file`);
+	}
+
+	return ok(JSON.stringify(buildRefreshReport(saved, digest, id), null, 2));
 }
 
 export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
