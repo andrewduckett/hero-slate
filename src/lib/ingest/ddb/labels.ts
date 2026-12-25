@@ -76,13 +76,14 @@ function slotLabelLevel(label: string): number | undefined {
  * such as `Wisdom` or `Wis`.
  */
 export function abilityFact(label: string): AbilityFactKey | undefined {
-	const key = ABILITY_ALIASES[normalizeLabel(label)];
-	return key ? `ability:${key}` : undefined;
+	const normalized = normalizeLabel(label);
+	return Object.hasOwn(ABILITY_ALIASES, normalized) ? `ability:${ABILITY_ALIASES[normalized]}` : undefined;
 }
 
 /** `armorClass`, `speed` or `initiative`, for the labels such as `Armor Class`, `AC` and `Init`. */
 export function combatFact(label: string): CombatFactKey | undefined {
-	return COMBAT_ALIASES[normalizeLabel(label)];
+	const normalized = normalizeLabel(label);
+	return Object.hasOwn(COMBAT_ALIASES, normalized) ? COMBAT_ALIASES[normalized] : undefined;
 }
 
 /**

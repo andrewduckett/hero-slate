@@ -26,6 +26,11 @@ describe('refresh fact label matching', () => {
 		expect(combatFact(label)).toBe(expected);
 	});
 
+	it.each(['Constructor', 'toString', '__proto__', 'hasOwnProperty'])('matches no fact for the prototype key %s', (label) => {
+		expect(abilityFact(label)).toBeUndefined();
+		expect(combatFact(label)).toBeUndefined();
+	});
+
 	it('matches a limited use, a slot level, and pact labels', () => {
 		expect(poolFact('Wild Shape', digest)).toBe('limitedUse:Wild Shape');
 		expect(poolFact('L1 Slots', digest)).toBe('slots:1');
