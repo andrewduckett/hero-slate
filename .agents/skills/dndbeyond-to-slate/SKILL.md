@@ -481,8 +481,9 @@ it is.
 
 ### R8. Change the draft
 
-Change `.workspace/edit/<id>.yaml` with exact text edits, as step 3 of the
-`character-edit` skill says, on these lines only:
+Change `.workspace/edit/<id>.yaml` with exact text edits, as
+[step 3 of the `character-edit` skill](../character-edit/SKILL.md#3-copy-the-file-to-a-draft-and-change-the-draft-in-place)
+says, on these lines only:
 
 - the value line of each accepted suggestion, such as `level: 8` or a
   pool's `max:` line
@@ -539,9 +540,12 @@ npx --silent vite-node src/lib/ingest/ddb/cli.ts preview .workspace/edit/<id>.ya
 Show the Author the tool's full output: the drawing of the sheet, the
 `Changes:` list and every line under `Warnings:`. The `Changes:` list must
 name only the accepted values, the new pools and the rows of the sections
-the Author named. Explain each warning as step 4 of the `character-edit`
-skill does. A cross-check warning for a value the Author chose to keep is
-expected: say so.
+the Author named. Explain each warning as
+[step 4 of the `character-edit` skill](../character-edit/SKILL.md#4-preview-the-draft-and-show-the-author-everything)
+does. Read that step before this preview: it also says to restore a lost
+comment and preview again, and to treat a dropped entry as a gap, before
+you ask for approval. A cross-check warning for a value the Author chose
+to keep is expected: say so.
 
 If the preview exits with code 1, relay its errors, fix the draft, and run
 `preview` again. Exit code 6 means the saved file is gone: stop.
@@ -559,7 +563,14 @@ npx --silent vite-node src/lib/ingest/ddb/cli.ts write .workspace/edit/<id>.yaml
 ```
 
 Never save a character file any other way. Then run the characters smoke
-test, as step 7 of the `character-edit` skill says, and tell the Author the
-result. If `.workspace/<id>.gaps.md` lists any gap, shape each one as
+test, and tell the Author the result, as
+[step 7 of the `character-edit` skill](../character-edit/SKILL.md#7-run-the-characters-smoke-test-and-report-the-result)
+says:
+
+```
+npx vitest run src/lib/data/characters.smoke.test.ts
+```
+
+If `.workspace/<id>.gaps.md` lists any gap, shape each one as
 [the gap steps](../character-work.md#when-the-author-wants-something-the-sheet-cannot-do)
 say.
