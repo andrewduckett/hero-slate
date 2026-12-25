@@ -458,15 +458,17 @@ For each confirmed match whose saved value differs from the fact's value,
 suggest the fact's value, with the old and the new value, such as
 `Level: 7 → 8`. For a match the Author confirmed in step R5, compare the
 saved value with the fact's value in `facts` yourself; this is a
-comparison, not a game rule.
+comparison, not a game rule. Compare a signed string as its number, so
+`"+2"` equals 2.
 
 - Take each new value from `facts` as it is. Never compute one.
 - The Author can keep the saved value for any suggestion, such as a pool
   maximum they set by hand.
 - When the saved value is a signed string, write the new value as a signed
   string: `"+3"` for 3, `"-1"` for -1, `"+0"` for 0.
-- Suggest nothing for an `unknown` or a `not-shown` entry. Step R9 lists
-  them.
+- Suggest nothing for an `unknown` or a `not-shown` entry, or for a match
+  confirmed in step R5 whose fact has the value `null` in `facts`. Step R9
+  lists them.
 
 ### R7. Offer the new pools
 
@@ -502,6 +504,8 @@ Before the preview, tell the Author:
 - each entry left with no fact, as not checked, such as a pool named
   `Old Trick`
 - each `unknown` entry, with the report's reason, as not checked
+- each match confirmed in step R5 whose fact has the value `null`, with
+  the fact's reason from `facts`, as not checked
 - each `not-shown` pool, as kept and not checked
 - that numbers in section rows, such as to-hit, damage, save DC and skill
   bonus pills, are not refreshed; issue #155 tracks that
