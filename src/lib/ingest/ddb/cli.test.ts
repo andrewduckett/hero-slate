@@ -382,6 +382,17 @@ describe('cli run — refresh', () => {
 		expect(result.stderr).toContain('.workspace/x.digest.json');
 	});
 
+	it.each([
+		['a raw D&D Beyond response', JSON.stringify({ data: { name: 'Sunny' } })],
+		['a digest with a broken limitedUses', JSON.stringify({ ...JSON.parse(digestJson), limitedUses: {} })]
+	])('names a digest file that holds %s and exits 4', async (_kind, text) => {
+		const files = { 'static/characters/sunny.yaml': saved, '.workspace/x.digest.json': text };
+		const result = await run(['refresh', 'sunny', '--digest', '.workspace/x.digest.json'], filesDeps(files));
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('.workspace/x.digest.json');
+	});
+
 	it('keeps code 7 exclusive to refresh', async () => {
 		const digest = await run(['digest', 'not-a-reference!'], fakeDeps());
 		const preview = await run(['preview', '.workspace/test-hero.yaml'], fakeDeps());

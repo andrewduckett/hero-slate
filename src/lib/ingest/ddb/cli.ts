@@ -195,8 +195,21 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
  * 4. the saved file is not a mapping or fails draft validation: exit 7, with
  *    `static/characters/<id>.yaml is not a readable character file`, then
  *    each error;
- * 5. the digest file is missing or not JSON: exit 4, naming it.
+ * 5. the digest file is missing, not JSON, or not a digest: exit 4, naming it.
  */
+function isMapping(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isListOrAbsent(value: unknown): boolean {
+	return value === undefined || value === null || Array.isArray(value);
+}
+
+/** The shape `buildRefreshReport` reads without throwing, so another JSON file, such as a raw D&D Beyond response, fails with exit 4. */
+function isDigestShape(value: unknown): value is Digest {
+	return isMapping(value) && isMapping(value.abilities) && isListOrAbsent(value.limitedUses) && isListOrAbsent(value.spellSlots);
+}
+
 function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 	const [id = '', ...rest] = args;
 	const digestFlagIndex = rest.indexOf('--digest');
@@ -227,7 +240,7 @@ function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 	let digest: Digest;
 	try {
 		digest = readDigestFile(digestPath, deps);
-		if (typeof digest !== 'object' || digest === null || Array.isArray(digest)) throw new Error('not a digest');
+		if (!isDigestShape(digest)) throw new Error('not a digest');
 	} catch {
 		return fail(EXIT_CODES.referenceUnreadable, `${digestPath} does not exist or is not a JSON digest file`);
 	}
