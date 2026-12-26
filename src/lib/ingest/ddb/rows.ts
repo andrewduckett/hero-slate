@@ -9,6 +9,8 @@
  */
 import type { Digest } from './digest';
 import type { Spell, SpellStatus, SpellWay } from './spells';
+import { normalizeLabel } from './labels';
+import { resolveSections } from '#lib/character/sections';
 
 export type RowFactKind = 'action' | 'spell' | 'skill' | 'spellcasting';
 
@@ -207,12 +209,141 @@ function pickWay(spell: Spell): SpellWay | undefined {
  * reads as empty.
  */
 export function buildRows(saved: Record<string, unknown>, digest: Digest, rowFacts: RowFact[], matches?: RowMatches): RefreshRow[] {
-	void saved;
-	void digest;
-	void rowFacts;
-	void matches;
-	// Stub: no rows until task 2.1 builds them, for the reason `buildRowFacts` gives.
-	return [];
+	const factsByKey = new Map(rowFacts.map((item) => [item.fact, item]));
+	return resolveSections(saved.sections).flatMap((section, sectionIndex) =>
+		section.rows.map((resolved, rowIndex) => {
+			const key = `${sectionIndex + 1}.${rowIndex + 1}`;
+			const suggested = suggestMatch(resolved.title, rowFacts, digest);
+			const match = matches === undefined ? suggested : (matches[key] ?? []);
+			const matched = match.flatMap((fact) => factsByKey.get(fact) ?? []);
+			const found = findPills(resolved.body);
+			const forms = found.map((pill) => pillForm(pill.inner));
+			const pills = found.map((pill, i) => pillStatus(pill.text, pill.inner, forms[i], forms, i, matched));
+			const row: RefreshRow = { key, section: section.title, body: resolved.body, suggested, match, pills };
+			if (resolved.title !== undefined) row.title = resolved.title;
+			return row;
+		})
+	);
+}
+
+const LEADING_NON_NAME = /^[^\p{L}\p{N}]*/u;
+
+/** The name rule of "Row match suggestion": at most one key. */
+function suggestMatch(title: string | undefined, rowFacts: RowFact[], digest: Digest): RowFactKey[] {
+	if (title === undefined) return [];
+	const name = normalizeLabel(title.replace(LEADING_NON_NAME, ''));
+	if (name.length === 0) return [];
+
+	const casters = rowFacts.filter((item) => item.kind === 'spellcasting');
+	if (name === 'cast a spell' && casters.length > 0) {
+		const level = (className: string) => (digest.classes ?? []).find((c) => c.name === className)?.level ?? 0;
+		let best = casters[0];
+		for (const item of casters) if (level(item.name) > level(best.name)) best = item;
+		return [best.fact];
+	}
+
+	const named = rowFacts.filter((item) => normalizeLabel(item.name) === name);
+	return named.length === 1 ? [named[0].fact] : [];
+}
+
+interface FoundPill {
+	/** As written, brackets included. */
+	text: string;
+	/** The trimmed text inside the brackets. */
+	inner: string;
+}
+
+/** The pills `parse` finds, scanned the same way, but kept as written so an edit can replace them. */
+function findPills(body: string): FoundPill[] {
+	const pills: FoundPill[] = [];
+	let pos = 0;
+	while (pos < body.length) {
+		const open = body.indexOf('[[', pos);
+		if (open === -1) break;
+		const close = body.indexOf(']]', open + 2);
+		if (close === -1) break;
+		const inner = body.slice(open + 2, close).trim();
+		if (inner.length > 0) pills.push({ text: body.slice(open, close + 2), inner });
+		pos = close + 2;
+	}
+	return pills;
+}
+
+const FORM_PATTERNS: [Exclude<PillForm, 'other'>, RegExp][] = [
+	['bonus', /^[+-]\d+$/],
+	['toHit', /^d20([+-]\d+)$/],
+	['dice', /^\d+d\d+(?:[+-]\d+)?$/],
+	['dc', /^DC (\d+)$/]
+];
+
+function pillForm(inner: string): PillForm {
+	return FORM_PATTERNS.find(([, pattern]) => pattern.test(inner))?.[0] ?? 'other';
+}
+
+/** The saved number a `bonus`, `toHit` or `dc` pill holds. */
+function pillNumber(form: PillForm, inner: string): number {
+	if (form === 'bonus') return Number(inner);
+	const pattern = FORM_PATTERNS.find(([f]) => f === form)![1];
+	return Number(pattern.exec(inner)![1]);
+}
+
+const FORM_FIELD: Record<Exclude<PillForm, 'other' | 'dice'>, RowNumberField> = { bonus: 'bonus', toHit: 'toHit', dc: 'saveDc' };
+
+/** The field a pill of `form` reads from `item`, or `undefined` when the item has none. */
+function fieldFor(form: Exclude<PillForm, 'other'>, item: RowFact): RowNumberField | undefined {
+	const field: RowNumberField =
+		form === 'dice' ? (!Object.hasOwn(item, 'damage') && Object.hasOwn(item, 'healing') ? 'healing' : 'damage') : FORM_FIELD[form];
+	return Object.hasOwn(item, field) ? field : undefined;
+}
+
+function signed(n: number): string {
+	return n < 0 ? String(n) : `+${n}`;
+}
+
+function formatPill(form: Exclude<PillForm, 'other'>, value: number | string): string {
+	switch (form) {
+		case 'bonus':
+			return `[[${signed(value as number)}]]`;
+		case 'toHit':
+			return `[[d20${signed(value as number)}]]`;
+		case 'dc':
+			return `[[DC ${value}]]`;
+		case 'dice':
+			return `[[${value}]]`;
+	}
+}
+
+/** The cases of "Row pill status", tried in the spec's order, then the comparison. */
+function pillStatus(text: string, inner: string, form: PillForm, forms: PillForm[], index: number, matched: RowFact[]): RowPill {
+	const notChecked = (why: PillWhy, extra: Partial<NotCheckedPill> = {}): NotCheckedPill => ({ text, form, status: 'not-checked', why, ...extra });
+
+	if (form === 'other') return notChecked('irregular');
+	if (matched.length === 0) return notChecked('no-match');
+	if (forms.some((other, i) => i !== index && other === form)) return notChecked('same-form');
+
+	const sources = matched.flatMap((item) => {
+		const field = fieldFor(form, item);
+		return field === undefined ? [] : [{ item, field }];
+	});
+	if (sources.length === 0) return notChecked('no-number');
+	if (form === 'dice' && sources.some(({ item }) => Object.hasOwn(item, 'damage') && Object.hasOwn(item, 'healing'))) {
+		return notChecked('two-numbers');
+	}
+
+	const unknown = sources.find(({ item, field }) => item[field] === null);
+	if (unknown !== undefined) return notChecked('unknown', { reason: unknown.item.reasons?.[unknown.field] ?? '' });
+
+	const values = sources.map(({ item, field }) => item[field] as number | string);
+	if (sources.length > 1 && values.some((value) => value !== values[0])) {
+		return notChecked('skills-differ', {
+			bonuses: sources.map(({ item }) => ({ name: item.name, bonus: item.bonus as number }))
+		});
+	}
+
+	const dndBeyond = values[0];
+	const same = form === 'dice' ? inner === dndBeyond : pillNumber(form, inner) === dndBeyond;
+	if (same) return { text, form, status: 'same', dndBeyond };
+	return { text, form, status: 'differs', dndBeyond, suggested: formatPill(form, dndBeyond) };
 }
 
 /**
