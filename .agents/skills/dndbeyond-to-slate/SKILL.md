@@ -600,7 +600,7 @@ change.
 
 ### R10. Report what was not checked
 
-Before the preview, tell the Author:
+Before you offer other section changes in step R11, tell the Author:
 
 - each entry left with no fact, as not checked, such as a pool named
   `Old Trick`
