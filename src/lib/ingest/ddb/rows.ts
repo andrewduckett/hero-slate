@@ -8,6 +8,7 @@
  * game rule (design.md D-2 to D-5).
  */
 import type { Digest } from './digest';
+import type { Spell, SpellStatus, SpellWay } from './spells';
 
 export type RowFactKind = 'action' | 'spell' | 'skill' | 'spellcasting';
 
@@ -129,10 +130,68 @@ export type RowMatches = Record<string, RowFactKey[]>;
  * empty, and does not make it throw.
  */
 export function buildRowFacts(digest: Digest): RowFact[] {
-	void digest;
-	// Stub: no items until task 1.1 builds them. Returning a list rather than
-	// throwing keeps the passing `buildRefreshReport` tests passing.
-	return [];
+	const items: RowFact[] = [];
+	const seen = new Set<RowFactKey>();
+	function add(kind: RowFactKind, name: string, numbers: NumberSource[]): void {
+		const fact: RowFactKey = `${kind}:${name}`;
+		if (seen.has(fact)) return;
+		seen.add(fact);
+		items.push(withNumbers({ fact, kind, name }, numbers));
+	}
+
+	for (const action of digest.actions ?? []) {
+		add('action', action.name, [
+			['toHit', action.toHit, action.toHitReason],
+			['damage', action.damage, action.damageReason],
+			['saveDc', action.saveDc, action.saveDcReason]
+		]);
+	}
+	for (const spell of digest.spells ?? []) {
+		const way = pickWay(spell);
+		add('spell', spell.name, way === undefined ? [] : [
+			['toHit', way.toHit, way.toHitReason],
+			['damage', way.damage, way.damageReason],
+			['healing', way.healing, way.healingReason],
+			['saveDc', way.saveDc, way.saveDcReason]
+		]);
+	}
+	for (const skill of digest.skills ?? []) {
+		add('skill', skill.name, [['bonus', skill.bonus, skill.bonusReason]]);
+	}
+	for (const entry of digest.spellcasting ?? []) {
+		add('spellcasting', entry.className, [
+			['toHit', entry.spellAttack, entry.spellAttackReason],
+			['saveDc', entry.saveDc, entry.saveDcReason]
+		]);
+	}
+	return items;
+}
+
+type NumberSource = [RowNumberField, number | string | null, string | null];
+
+/** A `null` with no reason means the item has no number of that kind, so it gets no field at all. */
+function withNumbers(item: RowFact, numbers: NumberSource[]): RowFact {
+	const fields = item as unknown as Record<string, unknown>;
+	for (const [field, value, reason] of numbers) {
+		if (value !== null) {
+			fields[field] = value;
+		} else if (reason !== null && reason !== undefined) {
+			fields[field] = null;
+			item.reasons = { ...item.reasons, [field]: reason };
+		}
+	}
+	return item;
+}
+
+const WAY_ORDER: SpellStatus[] = ['cantrip', 'always', 'granted', 'prepared', 'not-prepared'];
+
+/** The rule step 8 of the skill uses to write a Magic row: earliest status first, then digest order. */
+function pickWay(spell: Spell): SpellWay | undefined {
+	let best: SpellWay | undefined;
+	for (const way of spell.ways ?? []) {
+		if (best === undefined || WAY_ORDER.indexOf(way.status) < WAY_ORDER.indexOf(best.status)) best = way;
+	}
+	return best;
 }
 
 /**
