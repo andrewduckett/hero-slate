@@ -443,7 +443,8 @@ report:
 
   This first report has no matches file, so each row's `match` is its
   `suggested` match, which the Author has not confirmed. Use its `rows`
-  only to find the rows to match in step R8.
+  to find the rows to match in step R8. When you skip step R8, also use
+  them to list the `irregular` pills in step R10.
 
 If the command fails, relay its message. Do not work around it:
 
