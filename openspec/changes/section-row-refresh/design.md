@@ -132,6 +132,13 @@ to the report. `refresh.ts` stays about entries. The module imports
 }
 ```
 
+- **Not-checked pills.** A pill with the status `not-checked` has `why`,
+  and no `dndBeyond` or `suggested`. An `unknown` pill adds `reason`, a
+  string. A `skills-differ` pill adds `bonuses`, a list of
+  `{ "name", "bonus" }` objects in the order of the row's `match` list,
+  such as
+  `{ "text": "[[+6]]", "form": "bonus", "status": "not-checked", "why": "skills-differ", "bonuses": [{ "name": "Persuasion", "bonus": 6 }, { "name": "Intimidation", "bonus": 7 }] }`.
+  A list keeps the matched order, which a map would not show.
 - **Number fields.** For each number the item kind can have, the field is
   present when the digest gives a value, or `null` with a reason. A
   number that is `null` with no reason gives no field. So "the item has
@@ -191,6 +198,16 @@ one must hold only `skill:` keys. The first fault exits 4 with
 The check needs the row keys and fact keys, so the CLI builds the row
 facts and rows first, then validates the file, then builds the report.
 
+`isDigestShape` (check 5) also requires `actions`, `spells`, `skills`,
+`spellcasting` and `classes` to be lists or absent, and `rows.ts` reads an
+absent list as empty. A digest file with, for example, `actions: {}` then
+exits 4 and names the digest file, as one with a broken `limitedUses` does
+now. Without this check, `buildRowFacts` throws an unhandled `TypeError`.
+
+The exit-code table in "Failures are distinct and actionable" and the
+table comment in `src/lib/ingest/ddb/exitCodes.ts` add the matches-file
+faults to code 4 for refresh.
+
 ### D-7. The skill's new step and its numbering
 
 The refresh steps become R1 to R13. The new step R8, "Refresh the section
@@ -217,6 +234,24 @@ name the rows with accepted pills too. R11 (other section changes) keeps
 its text; its rows still take numbers from the digest JSON by step 12.
 The skill's intro sentence that says only R10's rows read the digest JSON
 changes to name R11.
+
+Four other skill passages change too:
+
+- The intro sentence "It changes a section only in step R10" becomes: a
+  refresh changes the accepted row pills in R8 and R9, and changes other
+  section text only in R11, and only in a section the Author names. A plain
+  link fix to R11 would contradict R8.
+- The intro rule "never look a number up in the digest JSON" also covers
+  row pills: a new pill text comes only from a `differs` pill's
+  `suggested` in the second report. The first report's `match` and pill
+  statuses are not shown to the Author.
+- R8 says what to do when the second `refresh` run exits 4 because of the
+  matches file: read the message, correct
+  `.workspace/edit/<id>.matches.json` and run it again. It does not run
+  the digest tool again. R3's exit-code table keeps its row for the
+  first run.
+- R8 starts with a skip rule: when no row has a pill whose form is not
+  `other`, skip the step, write no matches file and run no second report.
 
 ## Risks / Trade-offs
 

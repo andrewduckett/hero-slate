@@ -76,6 +76,57 @@ On every failure, its message SHALL name the file or the argument at fault, and 
 - **THEN** the command exits with code 4
 - **AND** its message names the matches file
 
+### Requirement: Failures are distinct and actionable
+
+The digest, preview, write, and refresh tools SHALL end every failed run with a distinct non-zero exit code and at least one line of explanation on standard error. The digest and refresh tools SHALL write nothing to standard output on failure. The exit codes SHALL be:
+
+| Code | Meaning | Tools |
+|------|---------|-------|
+| 0 | Success | all |
+| 1 | The draft has at least one error | preview, write |
+| 2 | The character is private, or the service refused access | digest |
+| 3 | The target character file already exists (new-character mode) | preview, write |
+| 4 | The character reference is unreadable, or the character does not exist; for refresh, no `--digest` file is given, the digest file cannot be read as JSON, `--matches` is given with no file, or the matches file cannot be read as JSON or breaks a rule of "Row matches file" | digest, refresh |
+| 5 | A network failure, or a response the digest tool cannot read | digest |
+| 6 | The target character file does not exist (edit mode), or the saved file does not exist (refresh) | preview, write, refresh |
+| 7 | The saved character file is not a readable character file | refresh |
+
+The digest tool SHALL fetch the character from the D&D Beyond character service. A private character's message SHALL tell the Author to set the character to Public on D&D Beyond and retry. "Required digest fields" and "Optional digest fields" say which responses are unreadable.
+
+#### Scenario: A private character
+
+- **WHEN** the service answers with HTTP 403
+- **THEN** the tool exits with code 2
+- **AND** its message tells the Author to set the character to Public and retry
+
+#### Scenario: A missing character
+
+- **WHEN** the service answers with HTTP 404
+- **THEN** the tool exits with code 4
+
+#### Scenario: A network failure
+
+- **WHEN** the request fails before any response arrives
+- **THEN** the tool exits with code 5
+
+#### Scenario: An unexpected response shape
+
+- **WHEN** the service answers with HTTP 200 but the body lacks the character data the digest needs
+- **THEN** the tool exits with code 5
+- **AND** its message names the missing part
+
+#### Scenario: A field with the wrong type
+
+- **WHEN** the service answers with HTTP 200 and `inventory` is an object instead of a list
+- **THEN** the tool exits with code 5
+- **AND** its message names `inventory`
+
+#### Scenario: A null optional field means none
+
+- **WHEN** the service answers with HTTP 200 and `bonusHitPoints` is `null`
+- **THEN** the digest adds no bonus hit points
+- **AND** the tool exits with code 0
+
 ### Requirement: Refreshable entries
 
 The *refreshable entries* of a character file are `level`, `hitPoints.max`, each ability, each `combat` entry and each pool's `max`. The value refresh SHALL change no other value in a character file. It MAY add the new pools the Author keeps ("A refresh offers new pools and removes none"). The row refresh MAY change the pills of a section row, and only the pills the Author accepts ("A refresh changes only the accepted values"). Only "A refresh offers other section changes" MAY change a section in any other way, and only a section the Author names. The refresh report SHALL have an `entries` list in this order: `level` and `hitPoints.max` when the saved file has that field, then one item for each ability, combat entry and pool that the app would render, each in the saved file's order.
@@ -342,7 +393,7 @@ The report SHALL give each pill the status `not-checked`, with a `why` field, in
 4. `no-number`: no matched item has a number field for the pill's form ("Row pill numbers").
 5. `two-numbers`: a `dice` pill's item has both a `damage` and a `healing` field.
 6. `unknown`: the number is `null`. The pill SHALL have the item's reason as `reason`.
-7. `skills-differ`: the row matches several skills whose bonuses are not all equal. The pill SHALL have `bonuses`, each skill's name with its bonus.
+7. `skills-differ`: the row matches several skills whose bonuses are not all equal. The pill SHALL have `bonuses`: a list with one `{ "name": <skill name>, "bonus": <bonus> }` object for each matched skill, in the order of the row's `match` list.
 
 Otherwise the pill SHALL have the status `same` when its number equals the D&D Beyond number, and `differs` when it does not, and SHALL have `dndBeyond`, the D&D Beyond number or dice string. A `differs` pill SHALL also have `suggested`: the new pill text, in the pill's form, with the D&D Beyond value copied as it is. The report SHALL NOT compute a game rule.
 
@@ -376,6 +427,17 @@ Otherwise the pill SHALL have the status `same` when its number equals the D&D B
 - **WHEN** a matched row holds the pills `[[DC 14]]` and `[[DC 15]]`
 - **THEN** both pills have `status` `not-checked` and `why` `same-form`
 
+#### Scenario: Several skills with different bonuses
+
+- **WHEN** a row matches `skill:Persuasion` and `skill:Intimidation`, the digest gives Persuasion +6 and Intimidation +7, and its pill is `[[+6]]`
+- **THEN** the pill has `status` `not-checked` and `why` `skills-differ`
+- **AND** its `bonuses` is `[{ "name": "Persuasion", "bonus": 6 }, { "name": "Intimidation", "bonus": 7 }]`
+
+#### Scenario: A dice pill with damage and healing
+
+- **WHEN** a row matches a spell whose item has both a `damage` and a `healing` field, and its pill is `[[2d8+4]]`
+- **THEN** the pill has `status` `not-checked` and `why` `two-numbers`
+
 #### Scenario: Several skills with one bonus
 
 - **WHEN** a row matches `skill:Persuasion` and `skill:Intimidation`, both with bonus 7, and its pill is `[[+6]]`
@@ -408,7 +470,7 @@ The report SHALL compare a `bonus`, `toHit` or `dc` pill as a number, and a `dic
 
 ### Requirement: A refresh confirms each row match
 
-In the row-refresh step, before it suggests a pill change, the skill SHALL show the Author each row with a pill whose form is not `other`: its section, its title or body, and its `suggested` match. For a row with an empty `suggested` list, it SHALL suggest one item from `rowFacts`, several skills, or no item, with a short reason. The Author SHALL confirm or change each match. The skill SHALL NOT use a suggested match until the Author confirms it. It SHALL then write the confirmed matches to `.workspace/edit/<id>.matches.json` and run the refresh command again with `--matches` for that file.
+In the row-refresh step, before it suggests a pill change, the skill SHALL show the Author each row with a pill whose form is not `other`: its section, its title or body, and its `suggested` match. For a row with an empty `suggested` list, it SHALL suggest one item from `rowFacts`, several skills, or no item, with a short reason. The Author SHALL confirm or change each match. The skill SHALL NOT use a suggested match until the Author confirms it. It SHALL then write the confirmed matches to `.workspace/edit/<id>.matches.json` and run the refresh command again with `--matches` for that file. When no row has a pill whose form is not `other`, the skill SHALL skip the row-refresh step: it asks for no match, writes no matches file and does not run the refresh command again.
 
 A scripted manual walkthrough of the skill validates these scenarios.
 
@@ -417,6 +479,12 @@ A scripted manual walkthrough of the skill validates these scenarios.
 - **WHEN** Sunny's row `👀 Spotting Things` has an empty `suggested` list
 - **THEN** the skill suggests `skill:Perception` for it, with a reason
 - **AND** it uses that match only after the Author confirms it
+
+#### Scenario: A sheet with no row to match
+
+- **WHEN** no row of the saved sheet has a pill whose form is not `other`
+- **THEN** the skill asks for no row match
+- **AND** it writes no matches file and does not run the refresh command again
 
 #### Scenario: A row with only irregular pills is not shown
 
