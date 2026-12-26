@@ -357,8 +357,29 @@ function pillStatus(text: string, inner: string, form: PillForm, forms: PillForm
  * holds a key that is not `skill:` (the text names the row key).
  */
 export function matchesFault(value: unknown, rows: RefreshRow[], rowFacts: RowFact[]): string | undefined {
-	void value;
-	void rows;
-	void rowFacts;
-	throw new Error('not implemented');
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return 'is not a JSON object of row keys and fact-key lists';
+	}
+	const entries = Object.entries(value);
+	const rowKeys = new Set(rows.map((row) => row.key));
+	const factKeys = new Set<string>(rowFacts.map((item) => item.fact));
+
+	for (const [key] of entries) {
+		if (!rowKeys.has(key)) return `${key} is not a row key in this refresh report`;
+	}
+	for (const [key, list] of entries) {
+		if (!Array.isArray(list) || !list.every((item) => typeof item === 'string')) {
+			return `row ${key} is not a list of fact keys`;
+		}
+	}
+	for (const [key, list] of entries as [string, string[]][]) {
+		const unknown = list.find((item) => !factKeys.has(item));
+		if (unknown !== undefined) return `row ${key} matches ${unknown}, which is not in the report's rowFacts`;
+	}
+	for (const [key, list] of entries as [string, string[]][]) {
+		if (list.length > 1 && list.some((item) => !item.startsWith('skill:'))) {
+			return `row ${key} matches ${list.join(' and ')}; only skills can share a row`;
+		}
+	}
+	return undefined;
 }

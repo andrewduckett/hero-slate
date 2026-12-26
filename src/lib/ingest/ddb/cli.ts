@@ -16,6 +16,7 @@ import { crosscheckDraft } from './crosscheck';
 import { renderPreview } from './preview';
 import { listChanges, lostCommentWarnings, poolResetWarnings } from './changes';
 import { buildRefreshReport } from './refresh';
+import { buildRowFacts, buildRows, matchesFault, type RowMatches } from './rows';
 import { ID_GRAMMAR, MANIFEST_ID } from '#lib/data/yaml';
 import { parse as parseYaml } from 'yaml';
 
@@ -214,15 +215,26 @@ function isListOrAbsent(value: unknown): boolean {
 
 /** The shape `buildRefreshReport` reads without throwing, so another JSON file, such as a raw D&D Beyond response, fails with exit 4. */
 function isDigestShape(value: unknown): value is Digest {
-	return isMapping(value) && isMapping(value.abilities) && isListOrAbsent(value.limitedUses) && isListOrAbsent(value.spellSlots);
+	return (
+		isMapping(value) &&
+		isMapping(value.abilities) &&
+		[value.limitedUses, value.spellSlots, value.actions, value.spells, value.skills, value.spellcasting, value.classes].every(isListOrAbsent)
+	);
 }
+
+const REFRESH_USAGE = 'usage: refresh <id> --digest <file> [--matches <file>]';
 
 function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 	const [id = '', ...rest] = args;
 	const digestFlagIndex = rest.indexOf('--digest');
 	const digestPath = digestFlagIndex >= 0 ? rest[digestFlagIndex + 1] : undefined;
 	if (digestPath === undefined || digestPath.length === 0) {
-		return fail(EXIT_CODES.referenceUnreadable, 'usage: refresh <id> --digest <file>; no --digest file was given');
+		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; no --digest file was given`);
+	}
+	const matchesFlagIndex = rest.indexOf('--matches');
+	const matchesPath = matchesFlagIndex >= 0 ? rest[matchesFlagIndex + 1] : undefined;
+	if (matchesFlagIndex >= 0 && (matchesPath === undefined || matchesPath.length === 0)) {
+		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; --matches was given with no file`);
 	}
 
 	if (id === MANIFEST_ID) {
@@ -252,7 +264,22 @@ function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 		return fail(EXIT_CODES.referenceUnreadable, `${digestPath} does not exist or is not a JSON digest file`);
 	}
 
-	return ok(JSON.stringify(buildRefreshReport(saved, digest, id), null, 2));
+	let matches: RowMatches | undefined;
+	if (matchesPath !== undefined) {
+		let value: unknown;
+		try {
+			value = JSON.parse(deps.readFile(matchesPath));
+		} catch {
+			return fail(EXIT_CODES.referenceUnreadable, `${matchesPath} does not exist or is not JSON`);
+		}
+		// The row keys and fact keys the file may name come from this same saved file and digest.
+		const rowFacts = buildRowFacts(digest);
+		const fault = matchesFault(value, buildRows(saved, digest, rowFacts), rowFacts);
+		if (fault !== undefined) return fail(EXIT_CODES.referenceUnreadable, `${matchesPath}: ${fault}`);
+		matches = value as RowMatches;
+	}
+
+	return ok(JSON.stringify(buildRefreshReport(saved, digest, id, matches), null, 2));
 }
 
 export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {
