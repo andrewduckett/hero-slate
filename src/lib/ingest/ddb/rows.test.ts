@@ -74,6 +74,7 @@ describe('refresh report rows', () => {
 			spellcasting: [{ className: 'Druid', ability: 'Wisdom', spellAttack: 7, spellAttackReason: null, saveDc: 15, saveDcReason: null }]
 		}), 'sunny', {
 			'1.1': ['skill:Persuasion'],
+			'1.2': ['spellcasting:Druid'],
 			'1.3': ['skill:Persuasion', 'skill:Intimidation']
 		});
 		expect(report.rows).toHaveLength(3);
