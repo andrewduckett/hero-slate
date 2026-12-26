@@ -374,6 +374,19 @@ describe('cli run — refresh', () => {
 		expect(result.stderr).toContain('--matches');
 	});
 
+	it.each([
+		['--matches', ['refresh', 'nobody', '--matches', '--digest', '.workspace/x.digest.json']],
+		['--digest', ['refresh', 'nobody', '--digest', '--matches', '.workspace/edit/nobody.matches.json']]
+	])('exits 4 before any file check when %s is followed by the other flag', async (flag, args) => {
+		let checks = 0;
+		const deps = filesDeps({ '.workspace/x.digest.json': digestJson });
+		const result = await run(args, { ...deps, exists: (path) => (checks++, deps.exists(path)) });
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain(flag);
+		expect(checks).toBe(0);
+	});
+
 	it('rejects a matches file that names a row absent from the report', async () => {
 		const deps = filesDeps({
 			'static/characters/sunny.yaml': saved,

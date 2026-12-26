@@ -224,16 +224,21 @@ function isDigestShape(value: unknown): value is Digest {
 
 const REFRESH_USAGE = 'usage: refresh <id> --digest <file> [--matches <file>]';
 
+/** The value after `flag`, or undefined when there is none or the next token is another flag. */
+function flagValue(rest: string[], flag: string): string | undefined {
+	const index = rest.indexOf(flag);
+	const value = index >= 0 ? rest[index + 1] : undefined;
+	return value === undefined || value.length === 0 || value.startsWith('--') ? undefined : value;
+}
+
 function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 	const [id = '', ...rest] = args;
-	const digestFlagIndex = rest.indexOf('--digest');
-	const digestPath = digestFlagIndex >= 0 ? rest[digestFlagIndex + 1] : undefined;
-	if (digestPath === undefined || digestPath.length === 0) {
+	const digestPath = flagValue(rest, '--digest');
+	if (digestPath === undefined) {
 		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; no --digest file was given`);
 	}
-	const matchesFlagIndex = rest.indexOf('--matches');
-	const matchesPath = matchesFlagIndex >= 0 ? rest[matchesFlagIndex + 1] : undefined;
-	if (matchesFlagIndex >= 0 && (matchesPath === undefined || matchesPath.length === 0)) {
+	const matchesPath = flagValue(rest, '--matches');
+	if (rest.includes('--matches') && matchesPath === undefined) {
 		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; --matches was given with no file`);
 	}
 
