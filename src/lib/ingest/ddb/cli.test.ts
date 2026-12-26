@@ -389,6 +389,74 @@ describe('cli run — refresh', () => {
 		expect(result.stderr).toContain('9.9');
 	});
 
+	describe('code 4 for each matches-file fault', () => {
+		const savedWithRows = [
+			'name: Gimdak', 'level: 7', 'sections:', '  - title: Your Turn', '    rows:',
+			'      - title: 🔨 Warhammer', '        body: "Smash! [[d20+8]] to hit"',
+			'      - title: 👑 Royal Voice', '        body: "Speak [[+6]]"'
+		].join('\n');
+		const digestWithItems = JSON.stringify({
+			...JSON.parse(digestJson),
+			actions: [{ name: 'Warhammer', source: 'weapon', activation: 'action', toHit: 9, toHitReason: null, damage: '1d8+6', damageReason: null, saveDc: null, saveDcReason: null, saveAbility: null }],
+			skills: [
+				{ name: 'Athletics', ability: 'Strength', proficiency: 'proficient', bonus: 7, bonusReason: null },
+				{ name: 'Persuasion', ability: 'Charisma', proficiency: 'proficient', bonus: 6, bonusReason: null }
+			]
+		});
+		const matchesPath = '.workspace/edit/gimdak.matches.json';
+
+		async function refreshWith(matches: string | undefined) {
+			const files: Record<string, string> = {
+				'static/characters/gimdak.yaml': savedWithRows,
+				'.workspace/gimdak.digest.json': digestWithItems
+			};
+			if (matches !== undefined) files[matchesPath] = matches;
+			return run(['refresh', 'gimdak', '--digest', '.workspace/gimdak.digest.json', '--matches', matchesPath], filesDeps(files));
+		}
+
+		it.each([
+			['the file is missing', undefined, []],
+			['the file is not JSON', '{"1.1": [', []],
+			['the JSON is a list', '[["action:Warhammer"]]', []],
+			['a value is not a list of strings', '{"1.1": "action:Warhammer"}', ['1.1']],
+			['a list holds a key that is not a row fact', '{"1.1": ["spell:Fireball"]}', ['spell:Fireball']],
+			['a list of two holds a key that is not a skill', '{"1.1": ["action:Warhammer", "skill:Athletics"]}', ['1.1']]
+		])('exits 4 when %s, names the matches file and prints no stdout', async (_case, matches, named) => {
+			const result = await refreshWith(matches);
+			expect(result.exitCode).toBe(4);
+			expect(result.stdout).toBe('');
+			expect(result.stderr).toContain(matchesPath);
+			for (const text of named) expect(result.stderr).toContain(text);
+		});
+
+		it.each(['actions', 'spells', 'skills', 'spellcasting', 'classes'])(
+			'exits 4 and names the digest file when its %s is not a list',
+			async (field) => {
+				const files = {
+					'static/characters/gimdak.yaml': savedWithRows,
+					'.workspace/gimdak.digest.json': JSON.stringify({ ...JSON.parse(digestJson), [field]: {} })
+				};
+				const result = await run(['refresh', 'gimdak', '--digest', '.workspace/gimdak.digest.json'], filesDeps(files));
+				expect(result.exitCode).toBe(4);
+				expect(result.stdout).toBe('');
+				expect(result.stderr).toContain('.workspace/gimdak.digest.json');
+			}
+		);
+
+		it('reads an absent row list in the digest as empty', async () => {
+			const { actions: _a, spells: _s, skills: _k, spellcasting: _c, classes: _l, ...rest } = JSON.parse(digestJson);
+			const files = {
+				'static/characters/gimdak.yaml': savedWithRows,
+				'.workspace/gimdak.digest.json': JSON.stringify(rest)
+			};
+			const result = await run(['refresh', 'gimdak', '--digest', '.workspace/gimdak.digest.json'], filesDeps(files));
+			expect(result.exitCode).toBe(0);
+			const report = JSON.parse(result.stdout);
+			expect(report.rowFacts).toEqual([]);
+			expect(report.rows.map((row: { key: string }) => row.key)).toEqual(['1.1', '1.2']);
+		});
+	});
+
 	it.each(['manifest', '../secrets'])('rejects id %s before checking or reading files', async (id) => {
 		let reads = 0;
 		let checks = 0;
