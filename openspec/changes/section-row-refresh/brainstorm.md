@@ -14,12 +14,14 @@
 | D6 | Where does the row refresh fit in the flow, and does the edit preview start checking section pills? | A new row-refresh step runs after the new pools and before "Report what was not checked". That report lists each row pill not checked, in place of the line that says section-row numbers are not refreshed. "Offer other section changes" runs after it, as now. The preview keeps "Section pills are not cross-checked": it cannot know which match the Author confirmed. | Assumption |
 | D7 | Where do the new pill numbers come from? | From the digest, copied as they are. The refresh computes no game rule. | Evidence: `.agents/skills/dndbeyond-to-slate/SKILL.md` (step 12), `openspec/specs/dndbeyond-ingest/spec.md` |
 | D8 | How is a changed pill saved? | By an exact text edit of the pill in the draft at `.workspace/edit/<id>.yaml`, then the edit preview and the write tool's edit mode after the Author approves. Comments and every other line stay as they are. | Evidence: `.agents/skills/dndbeyond-to-slate/SKILL.md` (R8, R11, R12), `openspec/specs/character-editing/spec.md` |
+| D9 | The glossary's Refresh entry says a refresh keeps "section structure, titles, colours, text and comments". Does it change now that a refresh can change row pills? | Yes. The entry keeps "section structure, titles, colours, row text other than the pill numbers the Author accepts, and comments". The change is its own `docs:` commit. As written, the entry says the opposite of what a row refresh does, and readers check the glossary to see what a refresh may change. | Assumption |
 
 ## Changes from the story
 
 - **Added: a `spellcasting` summary entry as a fourth kind of match.** The packet names only actions, spells and skills, but "Cast a Spell" rows take their numbers from the summary (D2).
 - **Added: one row can match several skills.** A value is suggested only when their bonuses are equal (D3).
 - **Cut: changes to irregular pills.** A pill not in a step-12 form is kept and listed as not checked, because changing it means rewording the Author's text (D4).
+- **Added: a new Refresh definition in `openspec/glossary.md`.** A refresh now changes the pill numbers the Author accepts (D9).
 - **Changed: the "not checked" report.** It lists each row pill that the refresh did not check, in place of the blanket line that points to #155 (D6).
 
-Confirmed by user: no
+Confirmed by user: yes
