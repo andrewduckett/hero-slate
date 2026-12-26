@@ -327,12 +327,66 @@ describe('cli run — refresh', () => {
 		expect(characterFiles).toEqual(before);
 	});
 
+	it('prints the confirmed row match from a matches file without changing either input', async () => {
+		const savedWithRow = [
+			'name: Sunny', 'level: 7', 'sections:', '  - title: Your Turn', '    rows:',
+			'      - title: 👀 Spotting Things', '        body: "Notice [[+5]]"'
+		].join('\n');
+		const digestWithSkill = JSON.stringify({
+			...JSON.parse(digestJson),
+			skills: [{ name: 'Perception', ability: 'Wisdom', proficiency: 'proficient', bonus: 6, bonusReason: null }]
+		});
+		const files = {
+			'static/characters/sunny.yaml': savedWithRow,
+			'.workspace/x.digest.json': digestWithSkill,
+			'.workspace/edit/sunny.matches.json': '{"1.1": ["skill:Perception"]}'
+		};
+		const deps = filesDeps(files);
+		const before = { ...files };
+		const result = await run([
+			'refresh', 'sunny', '--digest', '.workspace/x.digest.json', '--matches', '.workspace/edit/sunny.matches.json'
+		], deps);
+		expect(result.exitCode).toBe(0);
+		expect(JSON.parse(result.stdout).rows[0]).toMatchObject({
+			key: '1.1', title: '👀 Spotting Things', match: ['skill:Perception']
+		});
+		expect(files).toEqual(before);
+		expect(deps.writes).toEqual({});
+		expect(deps.replaced).toEqual({});
+	});
+
 	it('checks for a digest argument first and prints no stdout on failure', async () => {
 		const deps = filesDeps({ 'static/characters/sunny.yaml': saved });
 		const result = await run(['refresh', 'sunny'], deps);
 		expect(result.exitCode).toBe(4);
 		expect(result.stdout).toBe('');
 		expect(result.stderr).toContain('--digest');
+	});
+
+	it('checks for a matches file argument and prints no stdout on failure', async () => {
+		const deps = filesDeps({
+			'static/characters/sunny.yaml': saved,
+			'.workspace/x.digest.json': digestJson
+		});
+		const result = await run(['refresh', 'sunny', '--digest', '.workspace/x.digest.json', '--matches'], deps);
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('--matches');
+	});
+
+	it('rejects a matches file that names a row absent from the report', async () => {
+		const deps = filesDeps({
+			'static/characters/sunny.yaml': saved,
+			'.workspace/x.digest.json': digestJson,
+			'.workspace/edit/sunny.matches.json': '{"9.9": []}'
+		});
+		const result = await run([
+			'refresh', 'sunny', '--digest', '.workspace/x.digest.json', '--matches', '.workspace/edit/sunny.matches.json'
+		], deps);
+		expect(result.exitCode).toBe(4);
+		expect(result.stdout).toBe('');
+		expect(result.stderr).toContain('.workspace/edit/sunny.matches.json');
+		expect(result.stderr).toContain('9.9');
 	});
 
 	it.each(['manifest', '../secrets'])('rejects id %s before checking or reading files', async (id) => {
