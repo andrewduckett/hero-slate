@@ -16,6 +16,7 @@ import { crosscheckDraft } from './crosscheck';
 import { renderPreview } from './preview';
 import { listChanges, lostCommentWarnings, poolResetWarnings } from './changes';
 import { buildRefreshReport } from './refresh';
+import { buildRowFacts, buildRows, matchesFault, type RowMatches } from './rows';
 import { ID_GRAMMAR, MANIFEST_ID } from '#lib/data/yaml';
 import { parse as parseYaml } from 'yaml';
 
@@ -182,13 +183,15 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
 }
 
 /**
- * `refresh <id> --digest <file>`: print the refresh report of
- * `static/characters/<id>.yaml` against the digest file, as JSON.
+ * `refresh <id> --digest <file> [--matches <file>]`: print the refresh report
+ * of `static/characters/<id>.yaml` against the digest file, as JSON. The
+ * matches file holds the row matches the Author confirmed.
  *
  * Read-only: it never calls `writeFile` or `replaceFile`. It checks in this
  * order and stops at the first failure, with nothing on standard output
- * (design.md D-4):
- * 1. no `--digest`, or `--digest` with no value: exit 4, with a usage message;
+ * (#41 design.md D-4; section-row-refresh design.md D-6):
+ * 1. no `--digest`, `--digest` with no value, or `--matches` with no value:
+ *    exit 4, with a usage message;
  * 2. the id is `manifest` or outside the id grammar: exit 7, before any
  *    `exists` or `readFile` call;
  * 3. the saved file is missing: exit 6, naming it;
@@ -196,6 +199,11 @@ function runWrite(args: string[], deps: CliDeps): CliOutcome {
  *    `static/characters/<id>.yaml is not a readable character file`, then
  *    each error;
  * 5. the digest file is missing, not JSON, or not a digest: exit 4, naming it.
+ *    A digest's `actions`, `spells`, `skills`, `spellcasting` and `classes`
+ *    must each be a list or absent;
+ * 6. a `--matches` file is missing, not JSON, or breaks a rule of the
+ *    matches file (`matchesFault`, against the rows and row facts of this
+ *    saved file and digest): exit 4, as `<file>: <fault>`.
  */
 function isMapping(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -207,15 +215,31 @@ function isListOrAbsent(value: unknown): boolean {
 
 /** The shape `buildRefreshReport` reads without throwing, so another JSON file, such as a raw D&D Beyond response, fails with exit 4. */
 function isDigestShape(value: unknown): value is Digest {
-	return isMapping(value) && isMapping(value.abilities) && isListOrAbsent(value.limitedUses) && isListOrAbsent(value.spellSlots);
+	return (
+		isMapping(value) &&
+		isMapping(value.abilities) &&
+		[value.limitedUses, value.spellSlots, value.actions, value.spells, value.skills, value.spellcasting, value.classes].every(isListOrAbsent)
+	);
+}
+
+const REFRESH_USAGE = 'usage: refresh <id> --digest <file> [--matches <file>]';
+
+/** The value after `flag`, or undefined when there is none or the next token is another flag. */
+function flagValue(rest: string[], flag: string): string | undefined {
+	const index = rest.indexOf(flag);
+	const value = index >= 0 ? rest[index + 1] : undefined;
+	return value === undefined || value.length === 0 || value.startsWith('--') ? undefined : value;
 }
 
 function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 	const [id = '', ...rest] = args;
-	const digestFlagIndex = rest.indexOf('--digest');
-	const digestPath = digestFlagIndex >= 0 ? rest[digestFlagIndex + 1] : undefined;
-	if (digestPath === undefined || digestPath.length === 0) {
-		return fail(EXIT_CODES.referenceUnreadable, 'usage: refresh <id> --digest <file>; no --digest file was given');
+	const digestPath = flagValue(rest, '--digest');
+	if (digestPath === undefined) {
+		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; no --digest file was given`);
+	}
+	const matchesPath = flagValue(rest, '--matches');
+	if (rest.includes('--matches') && matchesPath === undefined) {
+		return fail(EXIT_CODES.referenceUnreadable, `${REFRESH_USAGE}; --matches was given with no file`);
 	}
 
 	if (id === MANIFEST_ID) {
@@ -245,7 +269,22 @@ function runRefresh(args: string[], deps: CliDeps): CliOutcome {
 		return fail(EXIT_CODES.referenceUnreadable, `${digestPath} does not exist or is not a JSON digest file`);
 	}
 
-	return ok(JSON.stringify(buildRefreshReport(saved, digest, id), null, 2));
+	let matches: RowMatches | undefined;
+	if (matchesPath !== undefined) {
+		let value: unknown;
+		try {
+			value = JSON.parse(deps.readFile(matchesPath));
+		} catch {
+			return fail(EXIT_CODES.referenceUnreadable, `${matchesPath} does not exist or is not JSON`);
+		}
+		// The row keys and fact keys the file may name come from this same saved file and digest.
+		const rowFacts = buildRowFacts(digest);
+		const fault = matchesFault(value, buildRows(saved, digest, rowFacts), rowFacts);
+		if (fault !== undefined) return fail(EXIT_CODES.referenceUnreadable, `${matchesPath}: ${fault}`);
+		matches = value as RowMatches;
+	}
+
+	return ok(JSON.stringify(buildRefreshReport(saved, digest, id, matches), null, 2));
 }
 
 export async function run(argv: string[], deps: CliDeps): Promise<CliOutcome> {

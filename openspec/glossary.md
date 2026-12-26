@@ -36,7 +36,8 @@ the mark may change character files together with anything else.
 
 Updating an existing character file's values from its D&D Beyond character,
 while keeping everything else the Author wrote: section structure, titles,
-colours, text and comments. A refresh can also add the new pools the Author
+colours, row text other than the pill numbers the Author accepts, and comments.
+A refresh can also add the new pools the Author
 keeps, and change the sections the Author names after the value refresh; it
 never removes a pool. The `dndbeyond-ingest` spec lists which values a
 refresh updates. A refresh is character work.

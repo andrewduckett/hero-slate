@@ -11,6 +11,7 @@ import type { LimitedUse, ResetWord } from './limitedUses';
 import { abilityFact, combatFact, normalizeLabel, poolFact, toNumber, type AbilityFactKey, type CombatFactKey, type PoolFactKey } from './labels';
 import { validEntries } from '#lib/character/entries';
 import { resolvePools } from '#lib/character/pools';
+import { buildRowFacts, buildRows, type RefreshRow, type RowFact, type RowMatches } from './rows';
 
 /**
  * A key for one digest fact a refreshable entry can take. `slots` alone
@@ -78,6 +79,10 @@ export interface RefreshReport {
 	 * that no saved pool matches by a label rule, in the order of `facts`.
 	 */
 	newPools: FactKey[];
+	/** One item per digest action, spell, skill and `spellcasting` entry a row can match. */
+	rowFacts: RowFact[];
+	/** One item per section row the app renders, in render order. */
+	rows: RefreshRow[];
 }
 
 const ABILITY_NAMES: Record<AbilityKey, string> = {
@@ -244,13 +249,25 @@ function buildNewPools(saved: Record<string, unknown>, digest: Digest, facts: Re
 }
 
 /**
- * Pair the saved sheet's refreshable entries with the digest's facts.
+ * Pair the saved sheet's refreshable entries with the digest's facts, and
+ * its section rows with the digest items they match.
  *
  * Pre-condition: `saved` is a mapping that passed draft validation, and
  * `digest` came from a digest file. A digest with no `limitedUses`,
- * `spellSlots` or `pactMagic` field does not make it throw.
+ * `spellSlots`, `pactMagic`, `actions`, `spells`, `skills`, `spellcasting`
+ * or `classes` field does not make it throw. `matches`, when given, are the
+ * Author's confirmed row matches and passed `matchesFault`; without them,
+ * each row's `match` is its `suggested` list.
  */
-export function buildRefreshReport(saved: Record<string, unknown>, digest: Digest, id: string): RefreshReport {
+export function buildRefreshReport(saved: Record<string, unknown>, digest: Digest, id: string, matches?: RowMatches): RefreshReport {
 	const facts = buildFacts(digest);
-	return { id, entries: buildEntries(saved, digest), facts, newPools: buildNewPools(saved, digest, facts) };
+	const rowFacts = buildRowFacts(digest);
+	return {
+		id,
+		entries: buildEntries(saved, digest),
+		facts,
+		newPools: buildNewPools(saved, digest, facts),
+		rowFacts,
+		rows: buildRows(saved, digest, rowFacts, matches)
+	};
 }
